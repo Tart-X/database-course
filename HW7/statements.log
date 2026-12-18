@@ -1,0 +1,21 @@
+﻿Pager usage is off.
+SET
+CREATE EXTENSION
+docker : psql:/tmp/statements.sql:3: NOTICE:  extension "pg_stat_statements" already exists, skipping
+строка:1 знак:1
++ docker exec pg16_check psql -U postgres -d demo -v ON_ERROR_STOP=1 -f ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (psql:/tmp/state...xists, skipping:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ pg_stat_statements_reset 
+--------------------------
+ 
+(1 row)
+
+                               query                               | calls | total_ms | avg_ms  | shared_blks_read | temp_blks_written 
+-------------------------------------------------------------------+-------+----------+---------+------------------+-------------------
+ SELECT flight_id, amount FROM ticket_flights ORDER BY amount DESC |     1 |  1109.65 | 1109.65 |             4637 |              5922
+ SELECT pg_stat_statements_reset()                                 |     1 |     0.26 |    0.26 |                0 |                 0
+(2 rows)
+

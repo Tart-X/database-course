@@ -1,0 +1,114 @@
+Pager usage is off.
+SET
+SET
+BEGIN
+=== 1. Statistics ===
+ANALYZE
+   attname   | n_distinct  | null_frac 
+-------------+-------------+-----------
+ ticket_no   | -0.30816793 |         0
+ flight_id   |       22348 |         0
+ boarding_no |         352 |         0
+ seat_no     |         461 |         0
+(4 rows)
+
+ total_rows | tickets | flights | boarding_numbers 
+------------+---------+---------+------------------
+    1894295 |  701172 |   34466 |              381
+(1 row)
+
+=== 2. Sargability: before ===
+DROP INDEX
+                                                                                                                    QUERY PLAN                                                                                                                     
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Seq Scan on flights  (cost=0.00..2597.76 rows=1 width=67) (actual time=0.095..17.548 rows=2251 loops=1)
+   Filter: (((status)::text = 'Arrived'::text) AND (EXTRACT(dow FROM scheduled_departure) = ANY ('{0,6}'::numeric[])) AND (EXTRACT(year FROM scheduled_departure) = '2017'::numeric) AND (EXTRACT(month FROM scheduled_departure) = '8'::numeric))
+   Rows Removed by Filter: 63413
+   Buffers: shared read=792 dirtied=2
+ Planning:
+   Buffers: shared hit=100 read=25 dirtied=3
+ Planning Time: 3.930 ms
+ Execution Time: 17.642 ms
+(8 rows)
+
+CREATE INDEX
+ANALYZE
+=== 2. Sargability: after ===
+                                                                                                                                                                                                                                                                                                                                   QUERY PLAN                                                                                                                                                                                                                                                                                                                                   
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on flights  (cost=86.75..1016.84 rows=3102 width=67) (actual time=0.594..1.893 rows=2251 loops=1)
+   Recheck Cond: (((scheduled_departure >= '2017-08-05 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-07 00:00:00+00'::timestamp with time zone)) OR ((scheduled_departure >= '2017-08-12 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-14 00:00:00+00'::timestamp with time zone)) OR ((scheduled_departure >= '2017-08-19 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-21 00:00:00+00'::timestamp with time zone)) OR ((scheduled_departure >= '2017-08-26 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-28 00:00:00+00'::timestamp with time zone)))
+   Filter: ((status)::text = 'Arrived'::text)
+   Rows Removed by Filter: 2253
+   Heap Blocks: exact=784
+   Buffers: shared hit=787 read=12
+   ->  BitmapOr  (cost=86.75..86.75 rows=4249 width=0) (actual time=0.529..0.530 rows=0 loops=1)
+         Buffers: shared hit=3 read=12
+         ->  Bitmap Index Scan on hw6_departure_idx  (cost=0.00..24.07 rows=1178 width=0) (actual time=0.090..0.090 rows=1126 loops=1)
+               Index Cond: ((scheduled_departure >= '2017-08-05 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-07 00:00:00+00'::timestamp with time zone))
+               Buffers: shared read=3
+         ->  Bitmap Index Scan on hw6_departure_idx  (cost=0.00..24.27 rows=1198 width=0) (actual time=0.363..0.364 rows=1126 loops=1)
+               Index Cond: ((scheduled_departure >= '2017-08-12 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-14 00:00:00+00'::timestamp with time zone))
+               Buffers: shared hit=1 read=3
+         ->  Bitmap Index Scan on hw6_departure_idx  (cost=0.00..17.20 rows=891 width=0) (actual time=0.037..0.037 rows=1126 loops=1)
+               Index Cond: ((scheduled_departure >= '2017-08-19 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-21 00:00:00+00'::timestamp with time zone))
+               Buffers: shared hit=1 read=3
+         ->  Bitmap Index Scan on hw6_departure_idx  (cost=0.00..18.10 rows=981 width=0) (actual time=0.037..0.037 rows=1126 loops=1)
+               Index Cond: ((scheduled_departure >= '2017-08-26 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-08-28 00:00:00+00'::timestamp with time zone))
+               Buffers: shared hit=1 read=3
+ Planning:
+   Buffers: shared hit=46 read=1
+ Planning Time: 0.290 ms
+ Execution Time: 1.975 ms
+(24 rows)
+
+=== 3. Fare statistics ===
+ANALYZE
+     attname     | n_distinct | null_frac |      most_common_vals      |   most_common_freqs    
+-----------------+------------+-----------+----------------------------+------------------------
+ fare_conditions |          3 |         0 | {Economy,Business,Comfort} | {0.8809,0.1018,0.0173}
+(1 row)
+
+ fare_conditions |  count  
+-----------------+---------
+ Business        |  242204
+ Comfort         |   39154
+ Economy         | 2078977
+(3 rows)
+
+=== 3. Partial index: before ===
+                                                             QUERY PLAN                                                             
+------------------------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.00..37188.09 rows=17160 width=32) (actual time=0.153..72.127 rows=68367 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=128 read=19592
+   ->  Parallel Seq Scan on ticket_flights  (cost=0.00..34472.09 rows=7150 width=32) (actual time=0.595..60.625 rows=22789 loops=3)
+         Filter: ((amount > '50000'::numeric) AND ((fare_conditions)::text = 'Business'::text))
+         Rows Removed by Filter: 763989
+         Buffers: shared hit=128 read=19592
+ Planning:
+   Buffers: shared hit=15
+ Planning Time: 0.078 ms
+ Execution Time: 74.115 ms
+(12 rows)
+
+CREATE INDEX
+ANALYZE
+=== 3. Partial index: after ===
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
+ Bitmap Heap Scan on ticket_flights  (cost=318.78..20383.32 rows=16821 width=32) (actual time=2.654..10.776 rows=68367 loops=1)
+   Recheck Cond: ((amount > '50000'::numeric) AND ((fare_conditions)::text = 'Business'::text))
+   Heap Blocks: exact=2017
+   Buffers: shared read=2207
+   ->  Bitmap Index Scan on hw6_business_amount_idx  (cost=0.00..314.58 rows=16821 width=0) (actual time=2.425..2.425 rows=68367 loops=1)
+         Index Cond: (amount > '50000'::numeric)
+         Buffers: shared read=190
+ Planning:
+   Buffers: shared hit=19 read=1
+ Planning Time: 0.137 ms
+ Execution Time: 12.478 ms
+(11 rows)
+
+ROLLBACK

@@ -1,18 +1,18 @@
 -- Создаем сотрудника (чтобы сработала ошибка UNIQUE в блоке 3)
-INSERT INTO Employee (id, first_name, last_name, email) 
-VALUES (1, 'Иван', 'Иванов', 'ivan@company.com') 
+INSERT INTO Employee (id, first_name, last_name, email)
+VALUES (1, 'Иван', 'Иванов', 'ivan@company.com')
 ON CONFLICT (id) DO NOTHING;
 
 -- Создаем проект (чтобы сработали ошибки внешнего ключа)
-INSERT INTO Project (id, name, manager_id) 
-VALUES (1, 'Тестовый проект', 1) 
+INSERT INTO Project (id, name, manager_id)
+VALUES (1, 'Тестовый проект', 1)
 ON CONFLICT (id) DO NOTHING;
 
 
 -- 1. Нарушение CHECK (недопустимый статус задачи)
 DO $$
 BEGIN
-    INSERT INTO Task (project_id, title, status) 
+    INSERT INTO Task (project_id, title, status)
     VALUES (1, 'Тестовая задача', 'invalid_status');
 EXCEPTION
     WHEN check_violation THEN
@@ -23,7 +23,7 @@ $$;
 -- 2. Нарушение FOREIGN KEY (несуществующий проект)
 DO $$
 BEGIN
-    INSERT INTO Task (project_id, title, status) 
+    INSERT INTO Task (project_id, title, status)
     VALUES (9999, 'Задача-призрак', 'new');
 EXCEPTION
     WHEN foreign_key_violation THEN
@@ -33,11 +33,20 @@ $$;
 
 -- 3. Нарушение UNIQUE (дубликат email сотрудника)
 DO $$
+DECLARE
+    failed_constraint TEXT;
 BEGIN
-    INSERT INTO Employee (first_name, last_name, email) 
-    VALUES ('Дубликат', 'Иванов', 'ivan@company.com');
+    -- Не используем SERIAL: при явной вставке id=1 последовательность не сдвигается.
+    INSERT INTO Employee (id, first_name, last_name, email)
+    SELECT MAX(id)+1, 'Дубликат', 'Иванов',
+           (SELECT email FROM Employee WHERE id=1)
+    FROM Employee;
 EXCEPTION
     WHEN unique_violation THEN
+        GET STACKED DIAGNOSTICS failed_constraint = CONSTRAINT_NAME;
+        IF failed_constraint <> 'employee_email_key' THEN
+            RAISE;
+        END IF;
         RAISE NOTICE 'Ошибка [UNIQUE]: Сотрудник с таким email уже существует. Текст СУБД: %', SQLERRM;
 END;
 $$;
@@ -45,7 +54,7 @@ $$;
 -- 4. Нарушение NOT NULL (задача без названия)
 DO $$
 BEGIN
-    INSERT INTO Task (project_id, title, status) 
+    INSERT INTO Task (project_id, title, status)
     VALUES (1, NULL, 'new');
 EXCEPTION
     WHEN not_null_violation THEN
@@ -60,7 +69,7 @@ BEGIN
     INSERT INTO Tag (id, name) VALUES (99, 'Тестовый тег') ON CONFLICT DO NOTHING;
     INSERT INTO Task (id, project_id, title, status) VALUES (99, 1, 'Тестовая задача 99', 'new') ON CONFLICT DO NOTHING;
     INSERT INTO TaskTag (task_id, tag_id) VALUES (99, 99) ON CONFLICT DO NOTHING;
-    
+
     -- А теперь пытаемся вставить это же сочетание второй раз
     INSERT INTO TaskTag (task_id, tag_id) VALUES (99, 99);
 EXCEPTION

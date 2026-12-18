@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_PASSWORD: "${HW5_PASSWORD:?Set HW5_PASSWORD first}"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - pg15_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+volumes:
+  pg15_data:

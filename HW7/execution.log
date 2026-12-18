@@ -1,0 +1,151 @@
+Pager usage is off.
+SET
+=== 1. Statistics ===
+ relname |         last_analyze          | last_autoanalyze | n_mod_since_analyze | n_live_tup 
+---------+-------------------------------+------------------+---------------------+------------
+ flights | 2026-12-18 19:03:38.301231+00 |                  |                   0 |      65664
+(1 row)
+
+=== 2. Before prewarm ===
+                                                                                          QUERY PLAN                                                                                          
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Hash Join  (cost=1548.76..51068.39 rows=606044 width=99) (actual time=13.395..445.646 rows=678157 loops=1)
+   Hash Cond: (tf.flight_id = f.flight_id)
+   Buffers: shared hit=2 read=20540
+   ->  Seq Scan on ticket_flights tf  (cost=0.00..43323.35 rows=2360335 width=32) (actual time=0.014..172.619 rows=2360335 loops=1)
+         Buffers: shared read=19720
+   ->  Hash  (cost=1338.01..1338.01 rows=16860 width=67) (actual time=13.300..13.302 rows=16835 loops=1)
+         Buckets: 32768  Batches: 1  Memory Usage: 1942kB
+         Buffers: shared hit=2 read=820
+         ->  Bitmap Heap Scan on flights f  (cost=293.11..1338.01 rows=16860 width=67) (actual time=1.648..9.651 rows=16835 loops=1)
+               Recheck Cond: ((scheduled_departure >= '2017-08-01 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-09-01 00:00:00+00'::timestamp with time zone))
+               Heap Blocks: exact=791
+               Buffers: shared hit=2 read=820
+               ->  Bitmap Index Scan on idx_flights_scheduled_departure  (cost=0.00..288.89 rows=16860 width=0) (actual time=1.581..1.581 rows=16835 loops=1)
+                     Index Cond: ((scheduled_departure >= '2017-08-01 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-09-01 00:00:00+00'::timestamp with time zone))
+                     Buffers: shared read=31
+ Planning:
+   Buffers: shared hit=272 read=19 dirtied=7
+ Planning Time: 1.058 ms
+ Execution Time: 464.260 ms
+(19 rows)
+
+CREATE EXTENSION
+ pg_prewarm | pg_prewarm 
+------------+------------
+        792 |      19720
+(1 row)
+
+=== 2. After prewarm ===
+                                                                                          QUERY PLAN                                                                                          
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Hash Join  (cost=1548.76..51068.39 rows=606044 width=99) (actual time=7.043..343.249 rows=678157 loops=1)
+   Hash Cond: (tf.flight_id = f.flight_id)
+   Buffers: shared hit=16130 read=4412
+   ->  Seq Scan on ticket_flights tf  (cost=0.00..43323.35 rows=2360335 width=32) (actual time=0.005..97.677 rows=2360335 loops=1)
+         Buffers: shared hit=15339 read=4381
+   ->  Hash  (cost=1338.01..1338.01 rows=16860 width=67) (actual time=6.883..6.885 rows=16835 loops=1)
+         Buckets: 32768  Batches: 1  Memory Usage: 1942kB
+         Buffers: shared hit=791 read=31
+         ->  Bitmap Heap Scan on flights f  (cost=293.11..1338.01 rows=16860 width=67) (actual time=0.629..3.283 rows=16835 loops=1)
+               Recheck Cond: ((scheduled_departure >= '2017-08-01 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-09-01 00:00:00+00'::timestamp with time zone))
+               Heap Blocks: exact=791
+               Buffers: shared hit=791 read=31
+               ->  Bitmap Index Scan on idx_flights_scheduled_departure  (cost=0.00..288.89 rows=16860 width=0) (actual time=0.562..0.563 rows=16835 loops=1)
+                     Index Cond: ((scheduled_departure >= '2017-08-01 00:00:00+00'::timestamp with time zone) AND (scheduled_departure < '2017-09-01 00:00:00+00'::timestamp with time zone))
+                     Buffers: shared read=31
+ Planning:
+   Buffers: shared hit=6 read=2
+ Planning Time: 0.158 ms
+ Execution Time: 360.902 ms
+(19 rows)
+
+=== 3. Default work_mem ===
+ work_mem 
+----------
+ 4MB
+(1 row)
+
+                                                                 QUERY PLAN                                                                  
+---------------------------------------------------------------------------------------------------------------------------------------------
+ Gather Merge  (cost=145257.82..374750.88 rows=1966946 width=10) (actual time=185.634..531.100 rows=2360335 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=15362 read=4430, temp read=5885 written=5922
+   ->  Sort  (cost=144257.80..146716.48 rows=983473 width=10) (actual time=175.676..248.429 rows=786778 loops=3)
+         Sort Key: amount DESC
+         Sort Method: external merge  Disk: 16704kB
+         Buffers: shared hit=15362 read=4430, temp read=5885 written=5922
+         Worker 0:  Sort Method: external merge  Disk: 15144kB
+         Worker 1:  Sort Method: external merge  Disk: 15232kB
+         ->  Parallel Seq Scan on ticket_flights  (cost=0.00..29554.73 rows=983473 width=10) (actual time=2.781..49.241 rows=786778 loops=3)
+               Buffers: shared hit=15291 read=4429
+ Planning:
+   Buffers: shared hit=9 read=1
+ Planning Time: 0.330 ms
+ JIT:
+   Functions: 6
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 0.298 ms, Inlining 0.000 ms, Optimization 0.611 ms, Emission 7.687 ms, Total 8.596 ms
+ Execution Time: 619.940 ms
+(20 rows)
+
+SET
+=== 3. Increased work_mem ===
+                                                           QUERY PLAN                                                            
+---------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=293171.42..299072.26 rows=2360335 width=10) (actual time=620.825..806.152 rows=2360335 loops=1)
+   Sort Key: amount DESC
+   Sort Method: quicksort  Memory: 190505kB
+   Buffers: shared hit=15387 read=4333
+   ->  Seq Scan on ticket_flights  (cost=0.00..43323.35 rows=2360335 width=10) (actual time=1.367..146.627 rows=2360335 loops=1)
+         Buffers: shared hit=15387 read=4333
+ Planning Time: 0.040 ms
+ JIT:
+   Functions: 2
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 0.081 ms, Inlining 0.000 ms, Optimization 0.112 ms, Emission 1.094 ms, Total 1.287 ms
+ Execution Time: 873.480 ms
+(12 rows)
+
+RESET
+=== 4. B-tree and BRIN ===
+BEGIN
+CREATE TABLE
+INSERT 0 100000
+CREATE INDEX
+CREATE INDEX
+       relname       | pg_size_pretty 
+---------------------+----------------
+ idx_test_skew_brin  | 24 kB
+ idx_test_skew_btree | 2208 kB
+(2 rows)
+
+ROLLBACK
+=== 5. Query statistics ===
+CREATE EXTENSION
+ pg_stat_statements_reset 
+--------------------------
+ 
+(1 row)
+
+ departure_airport | count  |      sum      
+-------------------+--------+---------------
+ DME               | 326979 | 7925372100.00
+ SVO               | 350625 | 6812234000.00
+ LED               | 143301 | 3273791400.00
+ KHV               |  51281 | 2941917500.00
+ OVB               | 105471 | 2903942300.00
+ VKO               | 136952 | 2164750400.00
+ IKT               |  28637 | 1510089700.00
+ AER               |  72670 | 1236932400.00
+ SVX               |  81666 | 1171361400.00
+ PEE               |  71666 |  979506800.00
+(10 rows)
+
+                                                                                          query                                                                                          | calls | total_ms | avg_ms | shared_blks_read | temp_blks_written 
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------+----------+--------+------------------+-------------------
+ SELECT f.departure_airport,count(*),sum(tf.amount) FROM flights f JOIN ticket_flights tf ON f.flight_id=tf.flight_id GROUP BY f.departure_airport ORDER BY sum(tf.amount) DESC LIMIT $1 |     1 |   236.38 | 236.38 |             5312 |                 0
+ SELECT pg_stat_statements_reset()                                                                                                                                                       |     1 |     0.08 |   0.08 |                0 |                 0
+(2 rows)
+
